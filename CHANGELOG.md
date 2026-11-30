@@ -39,6 +39,7 @@ that heading keep the format they were written in (Keep a Changelog).
 ### Security
 
 - The proxy image and the Mailpit binary are rebuilt with `golang.org/x/net` 0.62.0. 0.60.0 and 0.61.0 are affected by CVE-2026-78661 (a denial of service in HTML parsing, fixed in 0.62.0), which fails the image scan.
+- The optional Valkey image is 9.1.4 on Alpine 3.24. 9.1.2 fails the image scan on musl and zlib (CVE-2026-107891, CVE-2026-85091).
 
 ### Fixed
 
