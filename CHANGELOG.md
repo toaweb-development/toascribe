@@ -36,6 +36,10 @@ that heading keep the format they were written in (Keep a Changelog).
 - `/.well-known/security.txt` answers in maintenance mode too.
 - The publish job of the release workflow waits for an approval (the GitHub environment `release`).
 
+### Security
+
+- The proxy image is rebuilt with `golang.org/x/net` 0.62.0. 0.60.0 is affected by CVE-2026-78661 (a denial of service in HTML parsing, fixed in 0.62.0), which fails the image scan.
+
 ### Fixed
 
 - The public site no longer follows the reader's dark mode: the theme's colours (theme.json and «Tilpass») are one light palette,

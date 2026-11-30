@@ -2,13 +2,14 @@
 # The proxy image: Caddy with the toascribe Caddyfile baked in, so a user needs only compose.yaml and .env.
 # Build context: the repo root.   docker build -f docker/proxy/Dockerfile .
 
-# Caddy 2.11.7, rebuilt with a current Go toolchain and golang.org/x/net 0.60.0. The official 2.11.7 image is built with
+# Caddy 2.11.7, rebuilt with a current Go toolchain and golang.org/x/net 0.62.0. The official 2.11.7 image is built with
 # Go 1.26.8 and x/net 0.59.0, and the image scan (Trivy, CRITICAL and HIGH with a known fix) fails on the findings
-# in that binary (CVE-2026-78667, -78669, -97031); go-jose v4.1.5 in it fails on CVE-2026-116587 (fixed in 4.1.6). Same Caddy
+# in that binary (CVE-2026-78667, -78669, -97031); go-jose v4.1.5 in it fails on CVE-2026-116587 (fixed in 4.1.6).
+# x/net 0.60.0 still fails on CVE-2026-78661 (HTML parsing, fixed in 0.62.0). Same Caddy
 # source, no extra modules. Remove the replace flags and then this stage once the official image is rebuilt with fixed versions.
 FROM caddy:2.11.7-builder-alpine@sha256:ef9b65adf9a224770c6d5f6d1ae1bf99bc3caaa78d8c4bae3ea949ee6984f301 AS build
 # XCADDY_SETCAP=0: the builder image sets it to 1, which gives the binary cap_net_bind_service (see below).
-RUN XCADDY_SETCAP=0 xcaddy build v2.11.7 --replace golang.org/x/net=golang.org/x/net@v0.60.0 \
+RUN XCADDY_SETCAP=0 xcaddy build v2.11.7 --replace golang.org/x/net=golang.org/x/net@v0.62.0 \
     --replace github.com/go-jose/go-jose/v4=github.com/go-jose/go-jose/v4@v4.1.6 --output /caddy
 
 # Pinned by tag and digest (DOCKER_STANDARD rule 1). This digest is the rebuild on Alpine 3.23.7.
