@@ -39,7 +39,7 @@ postgres_image='postgres:18.6-alpine3.24@sha256:77f585114c32fbca283dc835b0596f4e
 mailpit_image='axllent/mailpit:v1.31.6@sha256:23fe39e81bde596a918000b3135c0f85dc8bb4c9ea6be274b051143f3e300387'
 registry_image='registry:3.1.1@sha256:325b4b29b041e82803abeb703e201655e4e23ab83264ec1a7c9ddb0a5b14a6e0'
 # Valkey is not built here, but it is part of the stack a user can switch on, so it gets the same scan (as in compose.yaml).
-valkey_image='valkey/valkey:9.1.2-alpine3.24@sha256:48332870af354a799964c0012ae1194a0bf2bf894eb508f945810596dc2d8d11'
+valkey_image='valkey/valkey:9.1.4-alpine3.24@sha256:56729e68bdda139cbd3f6a2538683dc3523325fc5711ea1a379938f1b37893f0'
 
 names=(proxy site admin api postgres mailpit)
 

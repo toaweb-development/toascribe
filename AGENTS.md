@@ -28,7 +28,8 @@ This file and the README come first where they are more specific.
 | `packages/http`           | `@toascribe/http`                     | `safeFetch`: an HTTP client that refuses private addresses (SSRF).              |
 | `packages/nuxt-base`      | `@toascribe/nuxt-base`                | The Nuxt layer both apps share: Nuxt UI, i18n, API layer and plugin, config.    |
 | `packages/ui`             | `@toascribe/ui`                       | The admin's design system «Blekk» (M2.1) as a Nuxt layer: tokens, fonts, theme. |
-| `packages/sdk`, `blocks`  | `@toascribe/*`                        | Placeholders until phase 1.                                                     |
+| `packages/sdk`            | `@toascribe/sdk`                      | Placeholder for the extension and theme SDK; phase 3.                           |
+| `packages/blocks`         | `@toascribe/blocks`                   | The block format: `block.json`, validation, the editor's document operations.   |
 | `packages/site-core`      | `@toascribe/site-core`                | The site's core layer: theme SDK, Scribe components, catch-all, theme module.   |
 | `themes/default`          | `@toascribe/theme-default`            | The default theme: a layer on `site-core` (`theme.json`, `app/templates/`).     |
 | `cli`                     | `@toascribe/cli`                      | The `toa` bin. Runs in the api container.                                       |
@@ -219,7 +220,7 @@ These are choices Tor has not made yet. Say which one you hit if your work touch
 - **The owner password is in `docker/.env`.** `deployment-strategy` keeps `MIGRATION_DATABASE_URL` out of the server's
   `.env`. For a product that users start from one compose file, the same file also initialises the roles, so the owner
   password has to be there. Only the `migrate` service receives the owner URL.
-- **Two upstream images are rebuilt in `docker/`.** The proxy builds Caddy 2.11.7 with a current Go, x/net 0.60.0 and go-jose 4.1.6, and
+- **Two upstream images are rebuilt in `docker/`.** The proxy builds Caddy 2.11.7 with a current Go, x/net 0.62.0 and go-jose 4.1.6, and
   the postgres image rebuilds gosu 1.19 with Go 1.27.3, because the official images fail the Trivy gate
   (Critical and High with a fix) on Go standard-library findings. Remove both stages when the upstream images are rebuilt.
 - **The tag workflow is `release.yml`, not `deploy.yml`.** VERSIONING_STANDARD §7 names `deploy.yml` as the one workflow and no
@@ -240,9 +241,6 @@ create` and the daily backup), so code running in either could plant an archive 
   As in WordPress, an application password does not ask for the second factor; it cannot change users, roles or passwords (cookie
   session only) and works only over HTTPS. Unlike WordPress it never carries `unfiltered_html` or `unfiltered_upload`
   (`APP_PASSWORD_WITHHELD`): raw HTML on the site would run in a signed-in administrator's browser and reach the user routes.
-- **Audit exceptions.** `pnpm audit --prod` reports two High advisories without a patched version
-  (GHSA-86w9-cpqp-85rv node-forge, GHSA-vfj7-8cjw-p6xm braces), both from nitropack and absent from every runtime image.
-  They are listed in `pnpm-workspace.yaml` with a review date; `scripts/audit.sh` (the release's audit) fails after it.
 - **Frontend choices from M0.1.** No Pinia and no BFF layer (`nuxt-vue` §8), no `@nuxtjs/seo` or `@nuxt/image` yet, and no
   favicon (needs the brand). The `/setup` wizard is reached by a Caddy 308 to `/admin/setup`, so the address bar shows
   `/admin/setup`. The admin path is fixed to `/admin`: the app is built with it and the Caddyfile routes it; it is not a

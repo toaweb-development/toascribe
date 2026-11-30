@@ -28,12 +28,18 @@ that heading keep the format they were written in (Keep a Changelog).
   and the settings in groups on the right.
 - The sign-in screens and the setup wizard have a page of their own with the logo.
 - A preview link (`/?preview=…`) puts its token in a short-lived, HttpOnly cookie on the first visit and sends the browser on to
-  `/?preview`: the token is in no address the browser keeps or sends on, and the preview answers with `Referrer-Policy: no-referrer`.
+  `/?preview`, and only on `/`: the token is in no address the browser keeps or sends on. The preview answers with
+  `Referrer-Policy: no-referrer` and `Cache-Control: private, no-store`.
 - A registration form's token is good for one registration (migration `0015_register_form_use` keeps the used ones for their hour).
-  The registration form fetches a fresh one each time it is shown.
+  The form fetches a fresh one when it is shown, and again after a send that failed, before it can be sent again.
 - Gravatar's host is in the admin's Content-Security-Policy only while «Personvern → Vis Gravatar» is on.
 - `/.well-known/security.txt` answers in maintenance mode too.
 - The publish job of the release workflow waits for an approval (the GitHub environment `release`).
+
+### Security
+
+- The proxy image and the Mailpit binary are rebuilt with `golang.org/x/net` 0.62.0. 0.60.0 and 0.61.0 are affected by CVE-2026-78661 (a denial of service in HTML parsing, fixed in 0.62.0), which fails the image scan.
+- The optional Valkey image is 9.1.4 on Alpine 3.24. 9.1.2 fails the image scan on musl and zlib (CVE-2026-107891, CVE-2026-85091).
 
 ### Fixed
 
@@ -685,7 +691,8 @@ The skeleton: everything runs end to end, nothing is a feature yet.
   dependencies, a start of the full stack, and a version gate that asks for a new version and CHANGELOG entry when
   released files change.
 
-[Unreleased]: https://github.com/toaweb-development/toascribe/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/toaweb-development/toascribe/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/toaweb-development/toascribe/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/toaweb-development/toascribe/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/toaweb-development/toascribe/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/toaweb-development/toascribe/compare/v0.3.0...v0.4.1

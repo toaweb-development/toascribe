@@ -5,12 +5,14 @@ and plugins), written in TypeScript from end to end: Nuxt 4 for the site and the
 PostgreSQL. Content is stored as structured blocks, not HTML, and background work runs on a real job queue. It ships
 as an open repository and starts with Docker; the rest of the setup is finished in a browser wizard.
 
-**Status: 0.5.0, admin shell.** The whole stack starts and is healthy on one port, and a fresh install is finished in a browser
-wizard at `/admin/setup` (or with `toa core install`): system check, site, e-mail, the administrator and a recovery key, with
-a WordPress-style first post and page. People can log in at `/admin/login` (and at `/wp-login.php`, which redirects), with
-sessions, a second factor, lost password and registration, and e-mail goes through the job queue. Once signed in, the admin
-has a menu, a dashboard with notices, a profile page and a users list with role assignment. The images are published
-to `ghcr.io/toaweb-development`. There is no editor yet. The plan, the architecture and the phases are in
+**Status: 0.7.0 is the release; M2.1 «Blekk» is on main and not released yet.** The whole stack starts and is healthy on one
+port. A fresh install is finished in a browser wizard at `/admin/setup` (or with `toa core install`): system check, site,
+e-mail, the administrator and a recovery key, with a WordPress-style first post and page. People sign in at `/admin/login`
+(and at `/wp-login.php`, which redirects), with sessions, a second factor, lost password and registration, and e-mail goes
+through the job queue. The admin has the block editor, posts and pages, categories and tags, a media library, menus,
+«Tilpass», settings, users, backups and site health, in bokmål or English. The images are published to
+`ghcr.io/toaweb-development`. «Blekk», not in 0.7.0, is the admin's new look: colour tokens for light and dark, Geist and
+Geist Mono served by the site itself, a dark side menu and a top bar. The plan, the architecture and the phases are in
 [docs/PLAN.md](docs/PLAN.md) (in Norwegian); the tables are described in [docs/DATAMODEL.md](docs/DATAMODEL.md).
 
 ## Run the stack
@@ -86,7 +88,9 @@ Use `toascribe_owner` for the owner password, and `postgres` for `POSTGRES_PASSW
 - **Update.** `docker compose -f docker/compose.yaml pull && docker compose -f docker/compose.yaml up -d`, with
   `TOASCRIBE_VERSION` in `docker/.env` set to the new version. Images are published at each release (from 0.4.1); a clone can
   also `git pull` and `up -d --build`.
-- **Valkey** (cache) is optional and not used yet: `COMPOSE_PROFILES=valkey` in `docker/.env`.
+- **Valkey** (shared cache) is optional and off by default. One site process caches in its own memory, and each api process
+  counts the embed preview limit alone. To share both, set `COMPOSE_PROFILES=valkey` and
+  `TOASCRIBE_CACHE_VALKEY_URL=redis://valkey:6379` in `docker/.env`.
 - **Mailpit** (for development) catches every mail instead of sending it: `COMPOSE_PROFILES=mailpit` in `docker/.env`, or
   `docker compose -f docker/compose.yaml --profile mailpit up -d`, with `SMTP_HOST=mailpit`, `SMTP_PORT=1025`,
   `SMTP_SECURE=none` and a `MAIL_FROM_ADDRESS` set (see `docker/.env.example`). Its inbox is at
@@ -105,11 +109,11 @@ One file, `toascribe-<date>-<time>Z-<version>.tar.zst`, holds the database (`pg_
 version, the last migration, the time and a sha256 per part). Files are mode 0600 in the `backups` volume; copy them off the host.
 
 ```sh
-docker compose exec api toa backup create            # also: list, verify <file>, prune [--keep N]
-docker compose stop api worker                       # a restore replaces the database and the uploads
-docker compose run --rm migrate toa backup restore <file> --dry-run   # checks it, changes nothing
-docker compose run --rm migrate toa backup restore <file>             # asks; --yes for a script
-docker compose up -d
+docker compose -f docker/compose.yaml exec api toa backup create            # also: list, verify <file>, prune [--keep N]
+docker compose -f docker/compose.yaml stop api worker                       # a restore replaces the database and the uploads
+docker compose -f docker/compose.yaml run --rm migrate toa backup restore <file> --dry-run   # checks it, changes nothing
+docker compose -f docker/compose.yaml run --rm migrate toa backup restore <file>             # asks; --yes for a script
+docker compose -f docker/compose.yaml up -d
 ```
 
 - **toascribe.toml.** Point `TOASCRIBE_CONFIG_DIR` in `.env` at a folder with `toascribe.toml`; its `[backup]` section sets
@@ -124,7 +128,7 @@ docker compose up -d
   `toa secrets export` file with the backups: a new server needs them to read the stored secrets.
 - **Updates.** «Kontrollpanel → Oppdateringer» says when a new release is out (the worker asks ghcr.io once a day for the public
   image tags, sending nothing about the site; `TOASCRIBE_UPDATE_CHECK=off` stops it). Update on the host with
-  `docker compose pull && docker compose up -d`. `migrate` runs `toa db migrate`: when a migration is pending on a site with content, it makes a backup first
+  `docker compose -f docker/compose.yaml pull && docker compose -f docker/compose.yaml up -d`. `migrate` runs `toa db migrate`: when a migration is pending on a site with content, it makes a backup first
   and stops if that fails. `toa db migrate --no-backup` (or `toa core update --no-backup`) skips it, with a warning.
 
 ## Installer uten å klone repoet
@@ -135,7 +139,7 @@ The images are published to `ghcr.io/toaweb-development/toascribe-*` at each rel
 
 ```sh
 mkdir toascribe && cd toascribe
-version=X.Y.Z   # the release you install, e.g. 0.6.0
+version=X.Y.Z   # the release you install, e.g. 0.7.0
 curl -fsSLO "https://raw.githubusercontent.com/toaweb-development/toascribe/v${version}/docker/compose.yaml"
 docker compose pull                                                # first: see below
 docker compose run --rm --no-deps -T api toa core gen-env >> .env  # the passwords and keys, once
@@ -181,7 +185,7 @@ quiet site, of the first ten once ten minutes have passed). If they all carry th
 «TOASCRIBE_TRUSTED_PROXY is empty and the first 50 requests all came from the same private address». That means all your
 visitors share **one** rate-limit bucket (a few wrong logins from anyone make everyone wait) and every IP address in the
 audit log and the session list is your reverse proxy. Set the variable as described below, then run
-`docker compose up -d api proxy`. No warning is written when the variable is set, when two different addresses show up,
+`docker compose -f docker/compose.yaml up -d api proxy`. No warning is written when the variable is set, when two different addresses show up,
 or when an address is public. The system check in the setup wizard shows the same finding, and Site Health will later.
 
 **How the client address is found.** The stack reads `X-Forwarded-For` from the right and stops at the first address
@@ -369,20 +373,23 @@ that failed outside the code is run again with «Run workflow» and the same tag
 
 ## Layout
 
-| Folder                         | What is in it                                                              |
-| ------------------------------ | -------------------------------------------------------------------------- |
-| `apps/api`, `apps/worker`      | the Hono API and the pg-boss worker (one image, two commands)              |
-| `apps/site`, `apps/admin`      | the two Nuxt apps                                                          |
-| `packages/db`                  | Drizzle client, migrations and the migration runner                        |
-| `packages/shared`              | Zod schemas and types shared by the API and the apps                       |
-| `packages/auth`                | password hashing (argon2id, WordPress hash import) and one-time tokens     |
-| `packages/http`                | an HTTP client that refuses private addresses (SSRF-safe `safeFetch`)      |
-| `packages/nuxt-base`           | the Nuxt layer both apps share (Nuxt UI, i18n, API layer, config)          |
-| `packages/sdk`, `ui`, `blocks` | placeholders for the plugin and theme SDK, shared UI and block definitions |
-| `themes/default`               | the default theme, a Nuxt layer                                            |
-| `cli`                          | the `toa` command                                                          |
-| `docker`                       | Dockerfiles, `compose.yaml`, `.env.example`, the Caddyfile, database roles |
-| `scripts`                      | `release.sh`, `release:check`, the audit, the image copy, tools            |
+| Folder                    | What is in it                                                              |
+| ------------------------- | -------------------------------------------------------------------------- |
+| `apps/api`, `apps/worker` | the Hono API and the pg-boss worker (one image, two commands)              |
+| `apps/site`, `apps/admin` | the two Nuxt apps                                                          |
+| `packages/db`             | Drizzle client, migrations and the migration runner                        |
+| `packages/shared`         | Zod schemas and types shared by the API and the apps                       |
+| `packages/auth`           | password hashing (argon2id, WordPress hash import) and one-time tokens     |
+| `packages/http`           | an HTTP client that refuses private addresses (SSRF-safe `safeFetch`)      |
+| `packages/nuxt-base`      | the Nuxt layer both apps share (Nuxt UI, i18n, API layer, config)          |
+| `packages/ui`             | the admin's design system «Blekk»: tokens, fonts, the Nuxt UI theme        |
+| `packages/blocks`         | the block format: `block.json`, validation, the editor's document          |
+| `packages/site-core`      | the site's core layer: theme SDK, templates, the catch-all                 |
+| `packages/sdk`            | placeholder for the extension and theme SDK (phase 3)                      |
+| `themes/default`          | the default theme, a Nuxt layer                                            |
+| `cli`                     | the `toa` command                                                          |
+| `docker`                  | Dockerfiles, `compose.yaml`, `.env.example`, the Caddyfile, database roles |
+| `scripts`                 | `release.sh`, `release:check`, the audit, the image copy, tools            |
 
 ## More
 
