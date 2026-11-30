@@ -7,7 +7,6 @@ line in the same commit; when it becomes a milestone task, move it into `docs/PL
 
 - Go back to the official Caddy and postgres images (remove the rebuilt Caddy and gosu stages, pin the official images by tag and digest, drop the entry in AGENTS.md «Known deviations») when they pass `trivy image --severity CRITICAL,HIGH --ignore-unfixed` on their own. — issue #5
 - `pnpm audit` reports a Low, GHSA-g7r4-m6w7-qqqr (esbuild via `@nuxt/ui > @nuxt/fonts > fontless`); it affects only the dev server on Windows. — issue #6
-- Review the two documented audit exceptions (GHSA-86w9-cpqp-85rv node-forge, GHSA-vfj7-8cjw-p6xm braces) by 2026-11-20, the date in `pnpm-workspace.yaml`. — AGENTS.md «Known deviations»
 - The `pre-commit` hook runs `pnpm lint && pnpm typecheck`; GIT_STANDARD says pre-commit stays light now that `pre-push` runs `pnpm check`. Decide whether to drop it. — local-first change (0.6.0)
 - `release.yml` has not run yet in its new shape (build, publish, release); the first tag `v0.6.0` is its first run. — local-first change (0.6.0)
 
