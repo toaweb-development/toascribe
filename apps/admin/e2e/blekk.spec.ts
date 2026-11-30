@@ -1,20 +1,33 @@
-import type { Locator, Page } from '@playwright/test'
+import type { APIRequestContext, Locator, Page } from '@playwright/test'
 
 import { expect, expectNoAxeViolations, test } from './helpers/fixtures.ts'
 import { dashboardHeading, signIn } from './helpers/screens.ts'
-import { createUser, resetPreferences } from './helpers/stack.ts'
+import { baseUrl, createUser, resetPreferences } from './helpers/stack.ts'
 import type { TestUser } from './helpers/stack.ts'
 
 // «Blekk» (M2.1): every screen in both themes under axe, the keyboard in the side menu, its flyouts, the view tabs and the row
 // actions, the component overview kept out of a production build, and the visual references of four screens (dashboard, posts,
 // editor, settings) in both themes at both widths. The references are in blekk.spec.ts-snapshots/; a change to the look fails
-// here until they are made again on purpose (`pnpm --filter @toascribe/admin e2e -- blekk.spec.ts --update-snapshots`). What
-// changes from run to run (the greeting, counts, names, dates, other specs' posts) is masked.
+// here until they are made again on purpose
+// (`CI=1 pnpm --filter @toascribe/admin exec playwright test e2e/blekk.spec.ts --update-snapshots`, against the e2e stack). What
+// changes from run to run (the greeting, counts, names, dates, other specs' posts) is masked. The posts list and the editor do
+// not borrow rows from other specs: beforeAll makes the draft, the post waiting for review, the trashed post and the category
+// the pictures need, owned by another account so «Mine» stays empty.
 
 let admin: TestUser
 
-test.beforeAll(async () => {
+/** Owns the fixture posts and the category, so the account the pictures are signed in as has no «Mine» tab. */
+let author: TestUser
+
+test.beforeAll(async ({ playwright }) => {
   admin = await createUser('administrator', 'blekk')
+  author = await createUser('administrator', 'blekkdata')
+  const request = await playwright.request.newContext({ baseURL: baseUrl() })
+  try {
+    await ensureFixtures(request)
+  } finally {
+    await request.dispose()
+  }
 })
 
 test.beforeEach(async () => {
@@ -228,34 +241,121 @@ test('the component overview is not in a production build', async ({ page }) => 
   expect(answer.status()).toBe(404)
 })
 
-/** Calls the api as the signed-in page (session cookie and CSRF token). */
-async function api(page: Page, method: 'GET' | 'POST', path: string, data?: unknown): Promise<Record<string, unknown>> {
-  const session = (await (await page.request.get('/api/v1/auth/session')).json()) as { csrfToken: string }
-  const answer = await page.request.fetch(`/api/v1${path}`, {
-    method,
-    headers: { 'X-CSRF-Token': session.csrfToken, origin: new URL(page.url()).origin },
-    ...(data === undefined ? {} : { data }),
+/**
+ * The fixed items the stacked lists and the pictures are drawn with. The same names every run, made in beforeAll by `author`
+ * (not the account the pictures sign in as), so a fresh database and one that other specs have already filled look the same:
+ * «Kladd», «Venter på gjennomgang» and «Papirkurv» are present, and «Mine» is not.
+ */
+const REFERENCE = 'Blekk-referanse'
+const PENDING_TITLE = 'Blekk-venter'
+const TRASH_TITLE = 'Blekk-papirkurv'
+/** What the editor's category list is cut down to. «Ukategorisert» is the installer's default. */
+const EDITOR_CATEGORIES = ['Ukategorisert', REFERENCE] as const
+
+async function ensureFixtures(request: APIRequestContext): Promise<void> {
+  const origin = baseUrl()
+  const login = await request.post('/api/v1/auth/login', {
+    data: { login: author.username, password: author.password },
+    headers: { origin },
   })
-  expect(answer.ok(), await answer.text()).toBe(true)
-  return (await answer.json()) as Record<string, unknown>
+  expect(login.ok(), await login.text()).toBe(true)
+  const { csrfToken } = (await login.json()) as { csrfToken: string }
+  const headers = { origin, 'X-CSRF-Token': csrfToken }
+
+  const total = async (path: string): Promise<number> => {
+    const answer = await request.get(`/api/v1${path}`, { headers })
+    expect(answer.ok(), await answer.text()).toBe(true)
+    return ((await answer.json()) as { total: number }).total
+  }
+  const createPost = async (title: string, status: 'draft' | 'pending'): Promise<string> => {
+    const answer = await request.post('/api/v1/content', {
+      headers,
+      data: { type: 'post', status, title, blocks: [] },
+    })
+    expect(answer.ok(), await answer.text()).toBe(true)
+    return ((await answer.json()) as { id: string }).id
+  }
+
+  for (const title of [`${REFERENCE} én`, `${REFERENCE} to`]) {
+    if ((await total(`/content?type=post&search=${encodeURIComponent(title)}&per_page=1`)) === 0) {
+      await createPost(title, 'draft')
+    }
+  }
+  if ((await total(`/content?type=post&status=pending&search=${encodeURIComponent(PENDING_TITLE)}&per_page=1`)) === 0) {
+    await createPost(PENDING_TITLE, 'pending')
+  }
+  if ((await total(`/content?type=post&status=trash&search=${encodeURIComponent(TRASH_TITLE)}&per_page=1`)) === 0) {
+    const id = await createPost(TRASH_TITLE, 'draft')
+    const trashed = await request.post(`/api/v1/content/${id}/trash`, { headers })
+    expect(trashed.ok(), await trashed.text()).toBe(true)
+  }
+  if ((await total(`/taxonomies/category/terms?search=${encodeURIComponent(REFERENCE)}`)) === 0) {
+    const made = await request.post('/api/v1/taxonomies/category/terms', { headers, data: { name: REFERENCE } })
+    expect(made.ok(), await made.text()).toBe(true)
+  }
+}
+
+/** Waits until the page's fonts have loaded, so a picture is not taken in a fallback face. */
+async function fontsReady(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    await document.fonts.ready
+  })
 }
 
 /**
- * The fixed items the stacked lists are drawn with: the same names every run, made once in the e2e database (it keeps its data
- * between runs), so the 375 px references show real rows.
+ * The figure after each status tab is masked, but its width still pushes the next label. A fixed width keeps the labels
+ * where they are however many posts the other specs have added (one digit or two). The «n elementer» line is masked the
+ * same way. From `md` the table sizes its columns from the rows, which other specs change, so the headers move even though
+ * the rows are masked: a fixed layout holds them.
  */
-const REFERENCE = 'Blekk-referanse'
-async function ensureReferenceItems(page: Page): Promise<void> {
-  for (const title of [`${REFERENCE} én`, `${REFERENCE} to`]) {
-    const found = await api(page, 'GET', `/content?type=post&search=${encodeURIComponent(title)}&per_page=1`)
-    if (found['total'] === 0) {
-      await api(page, 'POST', '/content', { type: 'post', status: 'draft', title, blocks: [] })
+async function steadyPostsList(page: Page): Promise<void> {
+  await page.evaluate((fixColumns: boolean) => {
+    const nav = document.querySelector('nav[aria-label="Innlegg etter status"]')
+    if (nav !== null) {
+      for (const count of nav.querySelectorAll<HTMLElement>('.font-mono')) {
+        count.style.display = 'inline-block'
+        count.style.width = '3ch'
+        count.style.overflow = 'hidden'
+        count.style.textAlign = 'end'
+      }
     }
-  }
-  const terms = await api(page, 'GET', `/taxonomies/category/terms?search=${encodeURIComponent(REFERENCE)}`)
-  if (terms['total'] === 0) {
-    await api(page, 'POST', '/taxonomies/category/terms', { name: REFERENCE })
-  }
+    // Below `md` the rows stack and the extra columns are hidden, and that picture already matches. Only the wide
+    // table's columns, and the count beside them, move when other specs add posts.
+    if (!fixColumns) return
+    for (const line of document.querySelectorAll<HTMLElement>('p[role="status"]')) {
+      if (/^\d+ element/.test(line.textContent?.trim() ?? '')) {
+        line.style.display = 'inline-block'
+        line.style.width = '8rem'
+        line.style.overflow = 'hidden'
+      }
+    }
+    const table = document.querySelector('table')
+    if (table === null) return
+    table.style.tableLayout = 'fixed'
+    table.style.width = '100%'
+    const widths = ['3.5rem', '36%', '15%', '16%', '14%', '16%']
+    const heads = table.querySelectorAll<HTMLElement>('thead th')
+    for (let index = 0; index < heads.length; index += 1) {
+      const width = widths[index]
+      if (width !== undefined) heads[index]?.style.setProperty('width', width)
+    }
+  }, !isPhone())
+}
+
+/** Drops every category the other specs added, so the editor's list is the two names above and its height does not change. */
+async function steadyEditorCategories(page: Page): Promise<void> {
+  await page.evaluate((keep: readonly string[]) => {
+    const names = new Set(keep)
+    const legend = [...document.querySelectorAll('legend')].find(
+      (element) => element.textContent?.trim() === 'Kategorier',
+    )
+    const list = legend?.parentElement?.querySelector('ul')
+    if (list === null || list === undefined) return
+    for (const item of list.querySelectorAll(':scope > li')) {
+      const label = (item.textContent ?? '').replace(/\s+/g, ' ').trim()
+      if (!names.has(label)) item.remove()
+    }
+  }, EDITOR_CATEGORIES)
 }
 
 /** The parts of a screen that change from run to run. */
@@ -323,6 +423,16 @@ for (const scheme of ['light', 'dark'] as const) {
       await page.goto('/admin/posts')
       const table = page.getByRole('table', { name: 'Innleggsliste' })
       await expect(table).toBeVisible()
+      const views = page.getByRole('navigation', { name: 'Innlegg etter status' })
+      for (const label of ['Alle', 'Publisert', 'Kladd', 'Venter på gjennomgang', 'Papirkurv']) {
+        await expect(views.getByRole('link', { name: new RegExp(`^${label} \\(\\d+\\)$`) })).toHaveCount(1)
+      }
+      // «Mine» would appear if the signed-in account owned a post; «Planlagt» and «Privat» if another spec left one.
+      for (const label of ['Min', 'Planlagt', 'Privat']) {
+        await expect(views.getByRole('link', { name: new RegExp(`^${label} \\(\\d+\\)$`) })).toHaveCount(0)
+      }
+      await fontsReady(page)
+      await steadyPostsList(page)
       await expect(page).toHaveScreenshot(`posts-${scheme}.png`, {
         ...SNAPSHOT,
         mask: [
@@ -340,7 +450,6 @@ for (const scheme of ['light', 'dark'] as const) {
       test.skip(!isPhone(), 'the rows stack below md only')
       await signIn(page, admin)
       await useTheme(page, scheme)
-      await ensureReferenceItems(page)
       await page.goto(`/admin/posts?search=${encodeURIComponent(REFERENCE)}`)
       const posts = page.getByRole('table', { name: 'Innleggsliste' })
       await expect(posts.getByRole('row')).toHaveCount(3)
@@ -364,6 +473,12 @@ for (const scheme of ['light', 'dark'] as const) {
       await useTheme(page, scheme)
       await page.goto('/admin/posts/new')
       await expect(page.getByLabel('Tittel', { exact: true })).toBeVisible()
+      const categories = page.getByRole('group', { name: 'Kategorier' })
+      await expect(categories.getByRole('checkbox', { name: 'Ukategorisert' })).toBeAttached()
+      await expect(categories.getByRole('checkbox', { name: REFERENCE })).toBeAttached()
+      await fontsReady(page)
+      await steadyEditorCategories(page)
+      await expect(categories.getByRole('checkbox')).toHaveCount(EDITOR_CATEGORIES.length)
       await expect(page).toHaveScreenshot(`editor-${scheme}.png`, {
         ...SNAPSHOT,
         // The author is this run's account.
