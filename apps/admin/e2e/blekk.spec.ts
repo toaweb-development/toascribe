@@ -342,6 +342,34 @@ async function steadyPostsList(page: Page): Promise<void> {
   }, !isPhone())
 }
 
+/**
+ * The date in a stacked row is masked, but the mask is the size of the text, so the picture moves when the date is wider
+ * (the 30th against the 1st). The box is the longest this format can be, every day, and the text that does not fit is hidden.
+ */
+async function steadyStackedDates(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const lang = document.documentElement.lang || 'nb'
+    const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+    const formatter = new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short', timeZone })
+    let longest = 0
+    for (let month = 0; month < 12; month += 1) {
+      for (const day of [1, 10, 28]) {
+        const formatted = formatter.format(new Date(Date.UTC(2026, month, day, 12, 0)))
+        if (formatted.length > longest) longest = formatted.length
+      }
+    }
+    const table = document.querySelector('table')
+    if (table === null) return
+    for (const date of table.querySelectorAll<HTMLElement>('.font-mono')) {
+      date.style.display = 'inline-block'
+      date.style.flexShrink = '0'
+      date.style.width = `${String(longest)}ch`
+      date.style.overflow = 'hidden'
+      date.style.whiteSpace = 'nowrap'
+    }
+  })
+}
+
 /** Drops every category the other specs added, so the editor's list is the two names above and its height does not change. */
 async function steadyEditorCategories(page: Page): Promise<void> {
   await page.evaluate((keep: readonly string[]) => {
@@ -453,6 +481,7 @@ for (const scheme of ['light', 'dark'] as const) {
       await page.goto(`/admin/posts?search=${encodeURIComponent(REFERENCE)}`)
       const posts = page.getByRole('table', { name: 'Innleggsliste' })
       await expect(posts.getByRole('row')).toHaveCount(3)
+      await steadyStackedDates(page)
       await expect(posts).toHaveScreenshot(`posts-stacked-${scheme}.png`, {
         animations: 'disabled',
         caret: 'hide',

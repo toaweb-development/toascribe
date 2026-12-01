@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 import { expect, expectNoAxeViolations, test } from './helpers/fixtures.ts'
 import { PNG } from './helpers/images.ts'
@@ -25,6 +25,52 @@ test.beforeAll(async () => {
  */
 const settle = (page: Page) =>
   page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0))))
+
+/** Where the caret is in the paragraph, and the text the selection holds. `-1` when the selection is not in it. */
+async function selectionIn(paragraph: Locator): Promise<{ offset: number; text: string }> {
+  return paragraph.evaluate((element) => {
+    const selection = window.getSelection()
+    if (selection === null || selection.rangeCount === 0 || !element.contains(selection.anchorNode)) {
+      return { offset: -1, text: '' }
+    }
+    const range = selection.getRangeAt(0)
+    const before = document.createRange()
+    before.selectNodeContents(element)
+    before.setEnd(range.startContainer, range.startOffset)
+    return { offset: before.toString().length, text: selection.toString() }
+  })
+}
+
+/**
+ * Moves the caret to `offset` with the arrow keys. A press that arrives before ProseMirror has read the previous one does not
+ * move the caret (the phone width loses one that way), so each press waits and is sent again until the caret is there.
+ */
+async function placeCaret(page: Page, paragraph: Locator, offset: number): Promise<void> {
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    const selection = await selectionIn(paragraph)
+    if (selection.text === '' && selection.offset === offset) return
+    if (selection.offset < 0) {
+      await paragraph.focus()
+      await page.keyboard.press('End')
+    } else {
+      await page.keyboard.press(selection.offset > offset ? 'ArrowLeft' : 'ArrowRight')
+    }
+    await settle(page)
+  }
+  throw new Error(`the caret did not reach offset ${String(offset)}`)
+}
+
+/** Extends the selection back with Shift+Arrow until it is `word`, waiting for each press to land. */
+async function selectBack(page: Page, paragraph: Locator, word: string): Promise<void> {
+  for (let attempt = 0; attempt < word.length + 8; attempt += 1) {
+    const selection = await selectionIn(paragraph)
+    if (selection.text === word) return
+    if (selection.text.length > word.length) throw new Error(`the selection is "${selection.text}", not "${word}"`)
+    await page.keyboard.press('Shift+ArrowLeft')
+    await settle(page)
+  }
+  throw new Error(`the selection did not become "${word}"`)
+}
 
 const paragraphs = (page: Page) => page.getByRole('textbox', { name: 'Avsnitt' })
 
@@ -92,10 +138,13 @@ test('build a document with columns, an image and formatted text; undo and redo;
   await insertAtEnd(page, 'Avsnitt')
   const last = paragraphs(page).last()
   await expect(last).toBeFocused()
-  await page.keyboard.type('Hei fet tekst')
-  for (let step = 0; step < ' tekst'.length; step += 1) await page.keyboard.press('ArrowLeft')
-  for (let step = 0; step < 'fet'.length; step += 1) await page.keyboard.press('Shift+ArrowLeft')
-  await settle(page)
+  const typed = 'Hei fet tekst'
+  const word = 'fet'
+  await page.keyboard.type(typed)
+  await expect(last).toHaveText(typed)
+  // The caret is at the end once the typed text has settled; Shift+Arrow then takes `fet` from there.
+  await placeCaret(page, last, typed.indexOf(word) + word.length)
+  await selectBack(page, last, word)
   await page.keyboard.press(`${MOD}+b`)
   await expect(last.locator('strong')).toHaveText('fet')
   await expect(page.getByRole('button', { name: 'Fet' })).toHaveAttribute('aria-pressed', 'true')
