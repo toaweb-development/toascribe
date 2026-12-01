@@ -138,6 +138,13 @@ allowBuilds:
 minimumReleaseAgeExclude:
   - '@iconify-json/lucide@1.2.147'
 
+# GHSA-ghv9-86vm-4v8m: cross-spawn before 7.1.0 runs a batch file on Windows with a command line the
+# caller did not write. Nuxt 4.6.2 (devtools → execa ^7.0.3) and nitropack (archiver → glob →
+# foreground-child ^7.0.6) still resolve 7.0.6, and those ranges already allow 7.1. This only lifts
+# that transitive package; cross-spawn is not a direct dependency.
+overrides:
+  cross-spawn: ^7.1.0
+
 # `pnpm audit --prod --audit-level high` (SECURITY_STANDARD_2026 §9), run by scripts/audit.sh.
 # No ignoreGhsas list (reviewed 2026-11-30). The two former exceptions are gone:
 #   GHSA-86w9-cpqp-85rv  node-forge <= 1.4.0 (via nitropack > listhen) is fixed in 1.4.1; the lockfile has 1.4.4,
