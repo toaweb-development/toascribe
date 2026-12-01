@@ -8,6 +8,8 @@ that heading keep the format they were written in (Keep a Changelog).
 
 ## [Unreleased]
 
+## 0.8.0 — 2026-12-01
+
 ### Changed
 
 - The admin's look is «Blekk» (M2.1, part B, the foundation): the colours as tokens for light and dark that hold WCAG 2.2 AA in every
@@ -691,7 +693,8 @@ The skeleton: everything runs end to end, nothing is a feature yet.
   dependencies, a start of the full stack, and a version gate that asks for a new version and CHANGELOG entry when
   released files change.
 
-[Unreleased]: https://github.com/toaweb-development/toascribe/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/toaweb-development/toascribe/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/toaweb-development/toascribe/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/toaweb-development/toascribe/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/toaweb-development/toascribe/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/toaweb-development/toascribe/compare/v0.4.1...v0.5.0
