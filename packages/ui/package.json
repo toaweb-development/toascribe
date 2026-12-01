@@ -1,6 +1,6 @@
 {
   "name": "@toascribe/ui",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "private": true,
   "type": "module",
   "description": "The admin's design system «Blekk» (M2.1) as a Nuxt layer: the tokens (light and dark), the Geist fonts, Nuxt UI's theme for the shared components, and the contrast check of every colour pair.",
